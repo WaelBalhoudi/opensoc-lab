@@ -41,12 +41,12 @@
   <!-- Title -->
   <g font-family="Arial, Helvetica, sans-serif">
     <text x="40" y="46" font-size="28" font-weight="700" fill="#0b2a4a">OpenSOC Lab — Network Architecture</text>
-    <text x="40" y="72" font-size="15" fill="#64748b">Logical topology · provisional addressing · isolated virtual lab</text>
+    <text x="40" y="72" font-size="15" fill="#64748b">Logical topology · validated addressing · isolated virtual lab</text>
   </g>
 
   <!-- Zones -->
   <rect x="70" y="110" width="300" height="250" rx="14" fill="#f1f8fc" stroke="#049fd9" stroke-width="2" stroke-dasharray="10 6"/>
-  <text x="88" y="136" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" fill="#036a91">TEST ZONE · 192.168.56.0/24</text>
+  <text x="88" y="136" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" fill="#036a91">TEST ZONE · 192.168.14.0/24 (DHCP)</text>
 
   <rect x="60" y="400" width="1080" height="385" rx="14" fill="#f1f8fc" stroke="#049fd9" stroke-width="2" stroke-dasharray="10 6"/>
   <text x="78" y="426" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" fill="#036a91">INTERNAL LAB LAN · 10.10.10.0/24</text>
@@ -61,10 +61,6 @@
     <path d="M600 545 V600"/>
     <path d="M960 545 V600"/>
   </g>
-
-  <!-- SPAN (orange dashed) -->
-  <path d="M555 475 H262 V598" stroke="#f58220" stroke-width="3" stroke-dasharray="9 6" fill="none" marker-end="url(#arrO)"/>
-  <text x="408" y="464" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" fill="#c2610a">SPAN / mirrored traffic</text>
 
   <!-- Agent logs (green dashed) -->
   <path d="M938 600 V575 H218 V598" stroke="#2e9e4f" stroke-width="3" stroke-dasharray="9 6" fill="none" marker-end="url(#arrG)"/>
@@ -89,27 +85,29 @@
   <g font-family="Arial, Helvetica, sans-serif">
     <g text-anchor="middle">
       <text x="240" y="290" font-size="17" font-weight="700" fill="#0b2a4a">Kali Linux</text>
-      <text x="240" y="309" font-size="13" fill="#64748b">192.168.56.10</text>
+      <text x="240" y="309" font-size="13" fill="#64748b">192.168.14.130</text>
       <text x="240" y="327" font-size="12" fill="#64748b">authorized test machine</text>
 
-      <text x="240" y="714" font-size="17" font-weight="700" fill="#0b2a4a">Wazuh SIEM + Suricata</text>
+      <text x="240" y="714" font-size="17" font-weight="700" fill="#0b2a4a">Wazuh SIEM</text>
       <text x="240" y="734" font-size="13" fill="#64748b">10.10.10.10</text>
 
-      <text x="600" y="714" font-size="17" font-weight="700" fill="#0b2a4a">Linux Server</text>
+      <text x="600" y="714" font-size="17" font-weight="700" fill="#0b2a4a">Linux Endpoint</text>
       <text x="600" y="734" font-size="13" fill="#64748b">10.10.10.20</text>
-      <text x="600" y="752" font-size="12" fill="#64748b">SSH · web service</text>
+      <text x="600" y="752" font-size="12" fill="#64748b">SSH authentication target</text>
 
       <text x="960" y="714" font-size="17" font-weight="700" fill="#0b2a4a">Windows Endpoint</text>
       <text x="960" y="734" font-size="13" fill="#64748b">10.10.10.30</text>
+      <text x="960" y="752" font-size="12" fill="#64748b">IIS web server</text>
     </g>
 
     <text x="668" y="212" font-size="17" font-weight="700" fill="#0b2a4a">pfSense</text>
     <text x="668" y="232" font-size="12" fill="#64748b">firewall / router</text>
+    <text x="668" y="249" font-size="12" font-weight="700" fill="#c2610a">+ Suricata IDS</text>
 
     <text x="662" y="472" font-size="17" font-weight="700" fill="#0b2a4a">LAN Switch</text>
-    <text x="662" y="492" font-size="12" fill="#64748b">SPAN / promiscuous mode</text>
+    <text x="662" y="492" font-size="12" fill="#64748b">seen directly by Suricata on pfSense</text>
 
-    <text x="418" y="208" font-size="13" font-weight="700" fill="#036a91" text-anchor="middle">WAN · 192.168.56.1</text>
+    <text x="418" y="208" font-size="13" font-weight="700" fill="#036a91" text-anchor="middle">WAN · 192.168.14.133 (DHCP)</text>
     <text x="616" y="356" font-size="13" font-weight="700" fill="#036a91">LAN · 10.10.10.1</text>
   </g>
 
@@ -119,13 +117,12 @@
     <text x="818" y="136" font-size="14" font-weight="700" fill="#0b2a4a">Legend</text>
     <line x1="818" y1="158" x2="868" y2="158" stroke="#049fd9" stroke-width="3"/>
     <text x="880" y="163">Network link</text>
-    <line x1="818" y1="182" x2="868" y2="182" stroke="#f58220" stroke-width="3" stroke-dasharray="9 6"/>
-    <text x="880" y="187">Mirrored (SPAN) traffic</text>
-    <line x1="818" y1="206" x2="868" y2="206" stroke="#2e9e4f" stroke-width="3" stroke-dasharray="9 6"/>
-    <text x="880" y="211">Wazuh agent log forwarding</text>
-    <text x="818" y="242" font-size="12" fill="#64748b">Isolated lab: no route to Internet,</text>
-    <text x="818" y="259" font-size="12" fill="#64748b">home, or university networks.</text>
-    <text x="818" y="282" font-size="12" fill="#64748b">IPs are provisional. Sensor placement</text>
-    <text x="818" y="299" font-size="12" fill="#64748b">is validated during Phase 4.</text>
+    <line x1="818" y1="182" x2="868" y2="182" stroke="#2e9e4f" stroke-width="3" stroke-dasharray="9 6"/>
+    <text x="880" y="187">Wazuh agent log forwarding</text>
+    <text x="818" y="218" font-size="12" fill="#64748b">Isolated lab: no route to Internet,</text>
+    <text x="818" y="235" font-size="12" fill="#64748b">home, or university networks.</text>
+    <text x="818" y="258" font-size="12" fill="#64748b">Suricata inspects LAN traffic directly</text>
+    <text x="818" y="275" font-size="12" fill="#64748b">at the pfSense gateway — no SPAN hop</text>
+    <text x="818" y="292" font-size="12" fill="#64748b">needed. See docs/network-design.md</text>
   </g>
 </svg>

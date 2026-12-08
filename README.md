@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/Linux-Monitored_Endpoint-FCC624?logo=linux&logoColor=black" alt="Linux">
   <img src="https://img.shields.io/badge/Windows-Monitored_Endpoint-0078D4?logo=windows&logoColor=white" alt="Windows">
   <img src="https://img.shields.io/badge/VMware_Workstation-Virtual_Lab-607078?logo=vmware&logoColor=white" alt="VMware">
-  <img src="https://img.shields.io/badge/Status-In_Development-F59E0B" alt="In Development">
+  <img src="https://img.shields.io/badge/Status-Completed-22C55E" alt="Completed">
 </p>
 
 **Build. Monitor. Detect. Investigate.**
@@ -21,9 +21,9 @@ OpenSOC Lab is a hands-on cybersecurity project focused on network defense, fire
 
 The project integrates **pfSense**, **Suricata IDS**, and **Wazuh SIEM** to investigate suspicious network activity, collect Linux and Windows security events, validate detection capabilities, and document remediation strategies.
 
-Developed as part of a Firewalls & Intrusion Detection Systems (IDS) project, OpenSOC Lab is also designed to serve as a practical cybersecurity portfolio demonstrating infrastructure configuration, security monitoring, detection validation, troubleshooting, and technical documentation.
+Developed as part of a Firewalls & Intrusion Detection Systems (IDS) project, OpenSOC Lab also serves as a practical cybersecurity portfolio demonstrating infrastructure configuration, security monitoring, detection validation, troubleshooting, and technical documentation.
 
-> **Project status:** In development. Implementation status and detection results are updated only after testing and verification.
+> **Project status:** Complete. Both attack scenarios were run end to end, detected, documented, and are reproducible from the configs in this repo. A handful of problems came up along the way — see [Lessons Learned](#lessons-learned) and [`docs/troubleshooting.md`](docs/troubleshooting.md) for the real debugging story rather than a sanitized summary.
 
 ---
 
@@ -35,13 +35,14 @@ Developed as part of a Firewalls & Intrusion Detection Systems (IDS) project, Op
 - [Network Plan](#network-plan)
 - [Technology Stack](#technology-stack)
 - [Security Monitoring Workflow](#security-monitoring-workflow)
-- [Planned Security Tests](#planned-security-tests)
+- [Security Tests Performed](#security-tests-performed)
 - [Detection Matrix](#detection-matrix)
-- [SIEM Dashboard Requirements](#siem-dashboard-requirements)
+- [SIEM Dashboard](#siem-dashboard)
 - [Incident Investigation](#incident-investigation)
+- [Bonus: Real-Time Notifications](#bonus-real-time-notifications)
 - [Repository Structure](#repository-structure)
 - [Implementation Roadmap](#implementation-roadmap)
-- [Expected Deliverables](#expected-deliverables)
+- [Deliverables](#deliverables)
 - [Lab Constraints](#lab-constraints)
 - [Lessons Learned](#lessons-learned)
 - [Disclaimer](#disclaimer)
@@ -82,19 +83,13 @@ The laboratory focuses on defensive security and detection validation rather tha
 
 ---
 
-
-
 ## Architecture
-
-The planned environment consists of a firewall, an IDS sensor, a SIEM platform, and monitored endpoints.
 
 <p align="center">
   <img src="assets/architecture.svg" alt="OpenSOC Lab network architecture: Kali, pfSense, LAN switch with SPAN, Wazuh SIEM with Suricata, Linux and Windows endpoints" width="100%">
 </p>
 
-**Architecture note:** This diagram represents the intended logical architecture, not proof of a fully implemented topology. Actual interface assignments, traffic paths, sensor placement, and event integration must be documented and validated during implementation.
-
-Suricata must receive traffic relevant to the tests. A sensor installed on a network does not automatically see every packet. Depending on the virtual network design, additional configuration such as promiscuous mode or traffic mirroring may be required. LAN mirroring is treated as an optional advanced exercise in the assignment.
+**As actually built, Suricata runs on pfSense's LAN interface, not on the Wazuh host shown in the diagram above.** The lab spans two physical machines; a sensor on the SIEM VM alone would never see traffic pfSense routes to a VM on the other host. Putting the sensor on pfSense's LAN interface instead means it sees everything crossing the firewall boundary regardless of which physical host the destination lives on. Full rationale in [`docs/architecture.md`](docs/architecture.md) and [`docs/network-design.md`](docs/network-design.md#suricata-sensor-placement).
 
 ### Component responsibilities
 
@@ -103,8 +98,8 @@ Suricata must receive traffic relevant to the tests. A sensor installed on a net
 | pfSense | Network segmentation, traffic filtering, firewall rules, and firewall logging |
 | Suricata | Network traffic inspection and signature-based intrusion detection |
 | Wazuh | Centralized event collection, analysis, alerting, and visualization |
-| Linux endpoint | SSH authentication monitoring and optional web service logging |
-| Windows endpoint | Windows Security event monitoring and optional IIS logging |
+| Linux endpoint | SSH authentication monitoring |
+| Windows endpoint | Windows Security event monitoring and IIS access-log integration |
 | Kali Linux | Controlled security test traffic generation |
 | SIEM dashboard | Security event analysis, detection validation, and investigation |
 
@@ -112,29 +107,29 @@ Suricata must receive traffic relevant to the tests. A sensor installed on a net
 
 ## Network Plan
 
-The following addressing scheme is the **provisional reference plan** from the project design. It must be checked against the actual VMware network configuration before deployment.
+The addressing below is what the lab actually runs on — it differs from the reference plan in the assignment on one point (the WAN subnet), noted below.
 
-| Machine | Role | Zone | Planned IP address |
+| Machine | Role | Zone | IP address |
 |---|---|---|---|
-| pfSense | Firewall and router | WAN / LAN | `192.168.56.1` / `10.10.10.1` |
-| Kali Linux | Authorized test machine | Test side | `192.168.56.10` |
-| Wazuh SIEM | SIEM and Suricata host | LAN | `10.10.10.10` |
-| Linux endpoint | SSH target and optional web server | LAN | `10.10.10.20` |
-| Windows endpoint | Monitored endpoint and optional IIS server | LAN | `10.10.10.30` |
+| pfSense | Firewall and router | WAN / LAN | `192.168.14.133` (WAN) / `10.10.10.1` (LAN) |
+| Kali Linux | Authorized test machine | WAN | `192.168.14.130` |
+| Wazuh SIEM | SIEM + Suricata sensor host | LAN | `10.10.10.10` |
+| Linux endpoint | SSH target | LAN | `10.10.10.20` |
+| Windows endpoint | IIS web server, monitored endpoint | LAN | `10.10.10.30` |
 
-**Addressing note:** These addresses are planned values, not confirmed active assignments. The WAN subnet is private, so pfSense WAN settings and routing must be reviewed carefully. Any required exceptions must be limited to the isolated lab.
+**Addressing note:** the WAN side is DHCP-assigned (`192.168.14.0/24`) rather than the assignment's reference `192.168.56.1`, because the WAN network here is a shared virtual switch rather than a dedicated host-only network. The segmentation logic is unaffected — pfSense still fully separates the attacker segment from the LAN.
 
-### Network design requirements
+### Network design requirements — status
 
-- Separate the test network from the internal monitored LAN.
-- Configure pfSense interfaces and routing according to the actual virtual topology.
-- Apply a restrictive firewall policy and explicitly document necessary exceptions.
-- Enable firewall logging for relevant allowed and blocked traffic.
-- Validate Suricata's visibility of the traffic used in the tests.
-- Keep the laboratory isolated from home, university, and public networks.
-- Document the actual topology and any differences from the reference design.
+- [x] Separate the test network from the internal monitored LAN.
+- [x] Configure pfSense interfaces and routing according to the actual virtual topology.
+- [x] Apply a restrictive firewall policy and explicitly document necessary exceptions.
+- [x] Enable firewall logging for relevant allowed and blocked traffic.
+- [x] Validate Suricata's visibility of the traffic used in the tests.
+- [x] Keep the laboratory isolated from home, university, and public networks.
+- [x] Document the actual topology and differences from the reference design.
 
-The final network configuration will be recorded in [`docs/network-design.md`](docs/network-design.md).
+Full writeup, including the two routing problems hit along the way, in [`docs/network-design.md`](docs/network-design.md).
 
 ---
 
@@ -149,15 +144,14 @@ The final network configuration will be recorded in [`docs/network-design.md`](d
 | Windows | Endpoint security and authentication monitoring |
 | Kali Linux | Controlled security testing |
 | VMware Workstation | Virtualization and laboratory networking |
-| Mermaid | Architecture diagrams in documentation |
+| Python / Postfix | Custom real-time email notification pipeline (bonus) |
+| PowerShell | Native desktop alert notifications (bonus) |
 | Git | Version control and project history |
 | Markdown | Technical documentation and incident reports |
 
 ---
 
 ## Security Monitoring Workflow
-
-The intended monitoring and investigation workflow is:
 
 1. Generate controlled test activity inside the isolated laboratory.
 2. Apply the configured pfSense firewall rules.
@@ -167,252 +161,204 @@ The intended monitoring and investigation workflow is:
 6. Examine the resulting events and determine whether a specific detection rule generated an alert.
 7. Correlate evidence across firewall logs, network IDS events, and endpoint logs.
 8. Record the outcome, identify detection gaps, and recommend remediation.
-9. Repeat the test to verify whether the remediation improves detection or reduces exposure.
+9. Repeat the test to verify whether the remediation improves detection.
 
-The actual visibility, log integration, detection behavior, and alert delay will be validated experimentally.
+This is exactly what happened on the DoS scenario below: step 6 initially came back negative, which led to steps 8–9 and a custom Wazuh rule.
 
 ---
 
-## Planned Security Tests
+## Security Tests Performed
 
-All tests are restricted to systems owned or explicitly authorized for testing within the isolated laboratory.
+Both tests were run from Kali, against lab-owned VMs only, with a purpose-built test account for the SSH scenario.
 
 ### Test A — SSH Brute-Force Detection
 
-**Objective:** Evaluate the detection of repeated failed SSH authentication attempts against the lab Linux endpoint.
+**Result: Detected**, by Wazuh's stock SSH ruleset, no customization required.
 
-Planned activities:
-
-- Generate controlled authentication failures using a dedicated test account.
-- Observe Linux authentication logs.
-- Check whether Wazuh generates a specific alert for the activity.
-- Record the source IP, timestamps, relevant rule identifiers, and alert details.
-- Determine whether the event is only logged or also classified as a security alert.
-- Document remediation options, such as stronger authentication controls, rate limiting, or Fail2ban.
-
-**Expected evidence:** Relevant authentication events, any resulting Wazuh alerts, and a documented explanation of the detection outcome.
+- `hydra -l labtest -P passwords.txt ssh://10.10.10.20`
+- Detected via `/var/log/auth.log` on the target, classified by rules `5551`/`5763` (brute force) and `40112` (failures followed by a success)
+- Full account in [`reports/incident-ssh-bruteforce.md`](reports/incident-ssh-bruteforce.md)
 
 ### Test B — Abnormal Web Traffic / Flood Detection
 
-**Objective:** Investigate how the monitoring stack handles abnormal traffic directed at a web service hosted inside the lab.
+**Result: Partially detected, then detected after remediation.** Suricata saw the flood from the start; Wazuh's stock integration didn't classify it usefully until a custom rule was added.
 
-Planned activities:
+- `sudo timeout 10 hping3 --flood -S -p 80 10.10.10.30`
+- Initially: hundreds of raw Suricata events under the generic rule `86601` (level 3), indistinguishable from background noise
+- After remediation: a purpose-built two-stage threshold rule (`100049`/`100050`, see [`configs/wazuh/local_rules.xml`](configs/wazuh/local_rules.xml)) produces exactly one classified alert (level 12) per flood
+- Full account in [`reports/incident-dos-flood.md`](reports/incident-dos-flood.md)
 
-- Generate controlled traffic against the designated lab web server.
-- Observe request volume, connection behavior, and service response.
-- Examine pfSense logs and counters.
-- Inspect Suricata events and Wazuh alerts.
-- Determine whether the traffic triggers an existing detection rule.
-- Document any missed detections and possible improvements, such as suitable signatures, thresholds, or rate-limiting policies.
-
-**Expected evidence:** Traffic observations, relevant logs, any resulting alerts, and a documented assessment of detection effectiveness.
-
-A single-source traffic flood is not automatically a distributed denial-of-service (DDoS) attack. The report will describe the observed activity accurately, distinguishing a single-source DoS or application-layer flood from a genuinely distributed attack.
-
-### Detection validation principles
-
-For each test:
-
-- Record the test start and end times.
-- Identify the relevant source and destination.
-- Preserve representative log entries and alert details.
-- Record whether the expected detection occurred.
-- Investigate the reason for missing or unexpected alerts.
-- Document the corrective action and retest the detection.
-
-An absence of alerts is a valid experimental result and must not be replaced with an assumed successful detection.
+A single-source flood from one Kali VM is a single-source DoS, not a distributed attack — described as such throughout, not inflated into a "DDoS."
 
 ---
 
 ## Detection Matrix
 
-The following matrix is a working template. Results will be added only after the corresponding tests have been performed.
+| Test | Objective | Expected Detection | Observed Result | Rule ID(s) | Classification |
+|---|---|---|---|---|---|
+| SSH failed logins | Detect repeated authentication failures | Wazuh authentication alert | Cascade of raw events → frequency alert → success-after-failures alert | `5760` → `5551`/`5763` → `40112` | **Detected** |
+| Web traffic flood | Identify abnormal web/network traffic | Suricata alert, classified by severity | Raw signature noise only, until a custom threshold rule was added | `86601` (generic) → `100049`/`100050` (custom) | **Partially detected → Detected (after remediation)** |
 
-| Test | Objective | Expected Detection | Observed Events | Alert Delay | False Positives / Misses | Remediation |
-|---|---|---|---|---|---|---|
-| SSH failed logins | Detect repeated authentication failures | Relevant Wazuh authentication alert, if the configured rule matches | TBD | TBD | TBD | TBD |
-| Web traffic flood | Identify abnormal web or network traffic | Relevant Suricata alert or documented SIEM detection | TBD | TBD | TBD | TBD |
-
-### Detection result classification
-
-Each test will be documented using the following distinctions:
-
-- **Detected:** The expected security alert was generated and verified.
-- **Partially detected:** Relevant events were collected, but the expected alert or classification was missing.
-- **Not detected:** The test occurred, but no relevant event or alert was found in the available monitoring data.
-- **Inconclusive:** The available evidence is insufficient to determine the detection outcome.
-
-These labels describe the observed result of each test, not the overall quality of the entire security platform.
-
-The detailed results will be maintained in [`docs/detection-matrix.md`](docs/detection-matrix.md).
+Full detail, evidence, and the exact rule logic: [`docs/detection-matrix.md`](docs/detection-matrix.md).
 
 ---
 
-## SIEM Dashboard Requirements
+## SIEM Dashboard
 
-The planned Wazuh dashboard will provide a consolidated view of security activity across the laboratory.
+A single Wazuh dashboard covers all four required panels, validated against both test scenarios replayed together so the two spikes are visibly distinct:
 
-It should include:
+1. **Authentication failures over time** — Linux and Windows, split by agent
+2. **Web traffic activity** — IIS error-rate requests over time (see the dashboard note in [`docs/detection-matrix.md`](docs/detection-matrix.md) on why this tracks errors specifically, not all traffic)
+3. **Recent Suricata alerts** — chronological, with severity
+4. **Alert distribution by type** — over the full test period
 
-1. **Authentication failures over time:** Failed authentication attempts from Linux and Windows endpoints.
-2. **Web traffic activity:** Available request or connection metrics for the monitored web server.
-3. **Recent Suricata alerts:** Relevant network detections, including their severity where available.
-4. **Alert distribution:** A breakdown of alerts by type over the test period.
-5. **Investigation evidence:** Event timestamps, source and destination details, rule identifiers, and endpoint identity where available.
-
-Dashboard elements will be added and marked as completed only after the underlying data source and visualization have been validated.
+<p align="center">
+  <img src="screenshots/17-final-dashboard.png" alt="Final Wazuh dashboard with all four panels" width="100%">
+</p>
 
 ---
 
 ## Incident Investigation
 
-Two incident reports will be prepared as part of the project.
+Two full incident reports, each covering observation, analysis, impact, and recommendations:
 
-Each report will use the following structure:
+- [`reports/incident-ssh-bruteforce.md`](reports/incident-ssh-bruteforce.md)
+- [`reports/incident-dos-flood.md`](reports/incident-dos-flood.md)
 
-### 1. Observation
+Synthesis tying all five parts together — why neither the SIEM nor the IDS alone would have been enough, and what pfSense specifically contributes: [`docs/synthesis.md`](docs/synthesis.md).
 
-- Date and time of the test.
-- Source and target systems.
-- Observed activity and relevant event identifiers.
-- Representative firewall, IDS, and endpoint log evidence.
+---
 
-### 2. Analysis
+## Bonus: Real-Time Notifications
 
-- Probable activity or attack scenario.
-- Evidence supporting the assessment.
-- Security component responsible for detecting the activity.
-- Detection rule or mechanism involved.
-- Any missing alerts, logging gaps, or limitations.
+Not required by the assignment. Added so a detected attack actually reaches
+an analyst in real time rather than sitting in a dashboard:
 
-### 3. Impact
+- A custom Wazuh integration emails a formatted alert for the brute-force and
+  custom DoS rules, with a per-type cooldown so a sustained attack produces
+  one notification, not a flood of them.
+- A native Windows desktop notification fires for high-severity alerts.
 
-- Observed effect on the target service.
-- Relevant system resource usage or response behavior.
-- Whether service disruption was actually observed.
-
-### 4. Recommendations
-
-- Appropriate configuration or detection improvements.
-- Relevant preventive and defensive controls.
-- Retesting steps to validate the recommendations.
-
-Reports will distinguish observed facts from hypotheses. A generated traffic spike alone does not prove service disruption, and a raw log entry alone does not prove that a security alert was generated.
+Design, the state-management/cooldown logic, and its one honest limitation
+(it depends on the lab's own internet connectivity to reach the SMTP relay)
+are written up in [`docs/notifications.md`](docs/notifications.md).
 
 ---
 
 ## Repository Structure
 
-The repository is organized to separate architecture documentation, configuration, testing, evidence, and reporting.
-
 ```text
-OpenSOC-Lab/
+opensoc-lab/
 ├── README.md
 ├── LICENSE
 ├── assets/
-│   └── banner.png
+│   ├── banner.png
+│   └── architecture.svg
 ├── docs/
 │   ├── architecture.md
 │   ├── network-design.md
 │   ├── detection-matrix.md
-│   └── troubleshooting.md
+│   ├── troubleshooting.md
+│   ├── notifications.md
+│   └── synthesis.md
 ├── configs/
+│   ├── README.md
 │   ├── pfsense/
-│   ├── suricata/
-│   └── wazuh/
-├── tests/
-│   ├── ssh-authentication/
-│   └── web-traffic/
+│   │   └── wan-rules-summary.md
+│   ├── wazuh/
+│   │   ├── local_rules.xml
+│   │   ├── ossec-integration-snippet.xml
+│   │   └── custom-email-alert.py
+│   └── windows/
+│       └── ossec-iis-localfile.xml
 ├── reports/
+│   ├── incident-ssh-bruteforce.md
+│   └── incident-dos-flood.md
 ├── screenshots/
+│   └── (18 numbered screenshots referenced throughout docs/ and reports/)
 └── .gitignore
 ```
 
-Directories and files will be added as implementation progresses. The tree represents the intended repository structure and does not imply that every file or configuration is already available.
-
 ### Documentation
 
-- `architecture.md`: Logical architecture, component responsibilities, and traffic flow.
-- `network-design.md`: Actual virtual network topology, addressing, interfaces, and connectivity validation.
-- `detection-matrix.md`: Test cases, observed results, alert behavior, and remediation.
-- `troubleshooting.md`: Problems encountered, root-cause analysis, and verified solutions.
+- `architecture.md` — logical architecture, component responsibilities, and the sensor-placement deviation
+- `network-design.md` — actual topology, addressing, firewall rules, routing fixes
+- `detection-matrix.md` — both test cases, observed results, rule logic
+- `troubleshooting.md` — every real problem hit and how it was fixed
+- `notifications.md` — the bonus email/desktop alerting pipeline
+- `synthesis.md` — why all three layers (SIEM, IDS, firewall) were necessary
 
 ### Configuration and evidence
 
-Configuration files and screenshots must be sanitized before publication. Do not commit credentials, API keys, private tokens, real user data, or other sensitive information.
+Configuration files and screenshots have been sanitized before publication — no credentials, real email addresses, or API keys are committed. The email integration reads its sender/recipient addresses from environment variables rather than hardcoding them; see [`configs/README.md`](configs/README.md).
 
 ---
 
 ## Implementation Roadmap
 
-The implementation follows the five technical parts of the academic assignment, followed by final portfolio preparation.
+- [x] **Phase 1 — Network Topology and pfSense**
+  - Documented the topology and addressing.
+  - Configured the WAN/LAN interfaces and firewall rules.
+  - Enabled logging and validated allowed and blocked traffic.
+  - Documented the actual traffic path and the routing issue hit along the way.
 
-- [ ] **Phase 1 — Network Topology and pfSense**
-  - Document the topology and addressing.
-  - Configure the WAN/LAN interfaces and firewall rules.
-  - Enable logging and validate allowed and blocked traffic.
-  - Document the actual traffic path.
+- [x] **Phase 2 — Wazuh and Suricata**
+  - Deployed Wazuh and validated its services.
+  - Deployed Suricata in IDS mode — on pfSense's LAN interface (deviation documented).
+  - Enabled `eve.json` output.
+  - Configured Suricata event ingestion into Wazuh.
+  - Validated sensor visibility and event ingestion.
 
-- [ ] **Phase 2 — Wazuh and Suricata**
-  - Deploy Wazuh and validate its services.
-  - Deploy Suricata in IDS mode.
-  - Enable `eve.json` output.
-  - Configure Suricata event ingestion into Wazuh.
-  - Validate sensor visibility and event ingestion.
+- [x] **Phase 3 — Linux and Windows Log Integration**
+  - Configured the Wazuh agents.
+  - Validated Linux SSH authentication log collection.
+  - Validated Windows Security event collection.
+  - Integrated IIS web server logs.
+  - Created the initial authentication visualization.
 
-- [ ] **Phase 3 — Linux and Windows Log Integration**
-  - Configure the Wazuh agents.
-  - Validate Linux SSH authentication log collection.
-  - Validate Windows Security event collection, including relevant authentication events.
-  - Integrate web server logs.
-  - Create an initial authentication visualization.
+- [x] **Phase 4 — Controlled Security Testing**
+  - Performed the SSH brute-force detection test — detected out of the box.
+  - Performed the controlled flood test — not usefully detected out of the box.
+  - Collected logs and inspected alert behavior.
+  - Documented the detection gap and built a custom remediation rule.
+  - Retested — the remediation works, one alert per flood.
 
-- [ ] **Phase 4 — Controlled Security Testing**
-  - Perform the SSH brute-force detection test.
-  - Perform the controlled abnormal web traffic test.
-  - Collect logs and inspect alert behavior.
-  - Document detection gaps and remediation.
-  - Retest any detection improvements.
+- [x] **Phase 5 — Dashboard and Incident Reports**
+  - Created all four required SIEM dashboard visualizations.
+  - Validated the dashboard against both replayed test scenarios.
+  - Produced both incident reports.
+  - Completed the detection matrix and technical synthesis.
 
-- [ ] **Phase 5 — Dashboard and Incident Reports**
-  - Create the required SIEM dashboard visualizations.
-  - Validate the dashboard against the recorded test events.
-  - Produce both incident reports.
-  - Complete the detection matrix and technical synthesis.
-
-- [ ] **Phase 6 — Portfolio Publication**
-  - Finalize diagrams and documentation.
-  - Add sanitized evidence from verified tests.
-  - Document troubleshooting and lessons learned.
-  - Review the README, repository structure, and licensing.
-  - Publish the project with accurate implementation-status claims.
+- [x] **Phase 6 — Portfolio Publication**
+  - Finalized diagrams and documentation.
+  - Added sanitized evidence from verified tests.
+  - Documented troubleshooting and lessons learned.
+  - Reviewed the README, repository structure, and licensing.
+  - Published with accurate implementation-status claims.
 
 ---
 
-## Expected Deliverables
+## Deliverables
 
-The final deliverables are expected to include:
-
-- Annotated network architecture and IP addressing documentation.
-- Configured pfSense firewall rules and representative firewall logs.
-- Verified Suricata event generation and packet-visibility assessment.
-- Wazuh SIEM with validated event ingestion.
-- Linux and Windows endpoint log collection.
-- Controlled test procedures and recorded results.
-- A detection matrix mapping test activity to observed events and alerts.
-- A dashboard covering authentication activity, web traffic, and IDS alerts.
-- Two incident reports with evidence, analysis, impact, and recommendations.
-- Sanitized configuration files and reproducible setup documentation.
-- Screenshots of verified dashboards, alerts, and relevant configuration.
-- Troubleshooting notes and lessons learned.
-
-These are target deliverables; their completion will be recorded as they are implemented and validated.
+- [x] Annotated network architecture and IP addressing documentation.
+- [x] Configured pfSense firewall rules and representative firewall logs.
+- [x] Verified Suricata event generation and packet-visibility assessment.
+- [x] Wazuh SIEM with validated event ingestion.
+- [x] Linux and Windows endpoint log collection.
+- [x] Controlled test procedures and recorded results.
+- [x] A detection matrix mapping test activity to observed events and alerts.
+- [x] A dashboard covering authentication activity, web traffic, and IDS alerts.
+- [x] Two incident reports with evidence, analysis, impact, and recommendations.
+- [x] Sanitized configuration files and reproducible setup documentation.
+- [x] Screenshots of verified dashboards, alerts, and relevant configuration.
+- [x] Troubleshooting notes and lessons learned.
+- [x] *(Bonus, beyond the assignment)* Real-time email and desktop notifications.
 
 ---
 
 ## Lab Constraints
 
-The laboratory is designed for two Windows PCs, each with approximately 8 GB of RAM and limited disk capacity, using VMware Workstation.
+The laboratory runs on two Windows PCs, each with approximately 8 GB of RAM and limited disk capacity, using VMware Workstation.
 
 The design therefore prioritizes:
 
@@ -422,28 +368,23 @@ The design therefore prioritizes:
 - Documented separation between the test network and monitored LAN.
 - Practical testing within the available hardware limits.
 
-**Cross-host networking note:** VMware host-only networks are local to their respective host machines. Virtual machines running on separate physical PCs do not automatically share a host-only network. Any cross-host design must explicitly account for this limitation and must not unintentionally bridge the lab into an untrusted network.
+**Cross-host networking note:** VMware host-only networks are local to their respective host machines — VMs on separate physical PCs don't automatically share one. This is precisely why Suricata ended up on pfSense's LAN interface rather than the SIEM host: it's the one place in this two-host topology that reliably sees traffic regardless of which machine a destination VM runs on. See [`docs/network-design.md`](docs/network-design.md#suricata-sensor-placement).
 
-The final implementation and resource constraints will be documented in the network-design and troubleshooting documents.
+pfSense itself also needed more RAM than initially allocated (449 MiB → 2 GiB) once Suricata and the full ET Open ruleset were added — noted in [`docs/troubleshooting.md`](docs/troubleshooting.md#suricata-needs-2-gib-of-ram-not-512-mib).
 
 ---
 
 ## Lessons Learned
 
-This section will be updated during implementation with verified findings.
+The short version — full writeups with root cause and fix for each in [`docs/troubleshooting.md`](docs/troubleshooting.md):
 
-Topics may include:
-
-- Firewall rule design and troubleshooting.
-- Network segmentation and virtual network visibility.
-- Suricata sensor placement and packet capture.
-- SIEM integration and log parsing.
-- Authentication monitoring and detection thresholds.
-- Differences between raw events and classified security alerts.
-- False positives, missed detections, and evidence-based validation.
-- Resource management in a constrained virtual laboratory.
-
-Only lessons supported by actual implementation or testing will be presented as project findings.
+- pfSense blocks "private networks"/"bogons" on WAN by default — a real problem when the lab's own WAN happens to be a private range.
+- A missing default route on an otherwise-correctly-firewalled host is invisible until you test from *outside* its own subnet.
+- Suricata needs real memory headroom (2 GiB, not 512 MiB) once a full signature set is loaded.
+- **The most important one:** a generic "any IDS alert" rule looks like detection coverage but isn't — it took a deliberate, threshold-based custom rule to actually distinguish a flood from routine network noise. This is the one finding worth remembering beyond this specific lab.
+- A rule field path that's correct in stored alert JSON (`data.alert.signature`) is not the same path the rule engine sees at match time (`alert.signature`) — `wazuh-logtest` with a raw log line is the fast way to confirm this instead of guessing through the dashboard.
+- A missing blank line can make a valid Python script get interpreted as a broken shell script, if the shebang isn't the literal first line.
+- An email notification pipeline is only as reliable as the lab's own outbound connectivity — a brief outage doesn't lose alerts, but it does queue and flood-deliver them all at once on reconnect, which is worth designing around (or at least documenting) rather than being surprised by.
 
 ---
 
@@ -455,7 +396,7 @@ All security testing must be restricted to systems owned by the project team or 
 
 The project does not authorize testing against public systems, university infrastructure, or third-party networks.
 
-Configuration files, logs, and screenshots must be reviewed and sanitized before publication to remove credentials, tokens, personal information, and sensitive network details.
+Configuration files, logs, and screenshots have been reviewed and sanitized before publication to remove credentials, tokens, personal information, and sensitive network details.
 
 The project documents the security controls implemented and the results observed during testing. It does not claim complete protection or guaranteed detection of every attack.
 

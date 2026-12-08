@@ -1,0 +1,18 @@
+<!--
+  Snippet added to the Wazuh agent config on the Windows endpoint
+  (C:\Program Files (x86)\ossec-agent\ossec.conf) to collect IIS access
+  logs. Without this, IIS requests are logged to disk by IIS itself but
+  never reach Wazuh at all.
+
+  Only error responses (4xx/5xx) are classified by a Wazuh rule (31101,
+  "Web server 400 error code") — successful (200) requests are collected
+  but don't generate an alert in a stock configuration. This is a
+  deliberate note, not an oversight: see docs/detection-matrix.md for how
+  this shapes what the "web requests" dashboard panel actually shows.
+-->
+<ossec_config>
+  <localfile>
+    <location>C:\inetpub\logs\LogFiles\W3SVC1\u_ex%y%m%d.log</location>
+    <log_format>iis</log_format>
+  </localfile>
+</ossec_config>

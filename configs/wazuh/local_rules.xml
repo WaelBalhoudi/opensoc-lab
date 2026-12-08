@@ -1,0 +1,54 @@
+<!--
+  Local rules — Wazuh manager (/var/ossec/etc/rules/local_rules.xml)
+
+  Adds a threshold-based DoS/flood detector on top of Suricata's generic
+  alert rule (86601), which otherwise classifies every Suricata alert
+  identically regardless of content. See docs/troubleshooting.md and
+  docs/detection-matrix.md in this repo for the full story.
+-->
+<group name="local,syslog,sshd,">
+
+  <!--
+  Example rule kept from the base template (sshd auth failure from a known
+  test IP) — not used by the two scenarios in this project, left here as
+  the baseline this file started from.
+  -->
+  <rule id="100001" level="5">
+    <if_sid>5716</if_sid>
+    <srcip>1.1.1.1</srcip>
+    <description>sshd: authentication failed from IP 1.1.1.1.</description>
+    <group>authentication_failed,pci_dss_10.2.4,pci_dss_10.2.5,</group>
+  </rule>
+
+  <!--
+  Stage 1: filter Suricata's generic alert rule (86601) down to the subset
+  whose signature text actually suggests a flood or a TCP handshake
+  anomaly. Low severity on its own — this is the "candidate" signal, not
+  the alert.
+
+  Field name note: at rule-evaluation time the field is `alert.signature`,
+  NOT `data.alert.signature` — the `data.` prefix only appears once Wazuh
+  writes the alert to alerts.json for storage. Confirmed with
+  `wazuh-logtest` fed a raw Suricata eve.json line directly.
+  -->
+  <rule id="100049" level="3">
+    <if_sid>86601</if_sid>
+    <field name="alert.signature" type="pcre2">(?i)(flood|dos|ddos|synack|3way handshake|invalid ack|wrong ack)</field>
+    <description>Suricata: Possible flood-related signature match</description>
+    <group>dos,attack,</group>
+  </rule>
+
+  <!--
+  Stage 2: only escalate to a real, classified alert once the candidate
+  signal above has matched 20+ times within a 30-second window. This is
+  the actual threshold logic — it stays silent on ordinary background
+  noise (occasional handshake oddities happen without any attack) and
+  fires reliably on a genuine flood (hundreds of matches per second).
+  -->
+  <rule id="100050" level="12" frequency="20" timeframe="30">
+    <if_matched_sid>100049</if_matched_sid>
+    <description>Suricata: Possible DoS/Flood attack detected (20+ matches in 30s) - sustained flood activity</description>
+    <group>dos,attack,</group>
+  </rule>
+
+</group>

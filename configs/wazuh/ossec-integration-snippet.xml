@@ -1,0 +1,20 @@
+<!--
+  Snippet from /var/ossec/etc/ossec.conf on the Wazuh manager.
+
+  IMPORTANT: <integration> must be a direct child of <ossec_config>, a
+  sibling of <global> — NOT nested inside <global>. Wazuh will otherwise
+  parse the file without error but silently never invoke the integration.
+-->
+<ossec_config>
+
+  <integration>
+    <name>custom-email-alert</name>
+    <!--
+      5763, 5551, 40112 -> SSH brute force (see docs/detection-matrix.md)
+      100050            -> custom DoS/flood threshold rule (local_rules.xml)
+    -->
+    <rule_id>5763,5551,40112,100050</rule_id>
+    <alert_format>json</alert_format>
+  </integration>
+
+</ossec_config>

@@ -232,15 +232,24 @@ Synthesis tying all five parts together — why neither the SIEM nor the IDS alo
 ## Bonus: Real-Time Notifications
 
 Not required by the assignment. Added so a detected attack actually reaches
-an analyst in real time rather than sitting in a dashboard:
+an analyst in real time rather than sitting in a dashboard — via **two
+independent pipelines**, so one failing doesn't take the other down with it:
 
-- A custom Wazuh integration emails a formatted alert for the brute-force and
-  custom DoS rules, with a per-type cooldown so a sustained attack produces
-  one notification, not a flood of them.
-- A native Windows desktop notification fires for high-severity alerts.
+- **Email.** A custom Wazuh integration emails a formatted alert for the
+  brute-force and custom DoS rules, with a per-type cooldown so a sustained
+  attack produces one notification, not a flood of them.
+- **Windows desktop notification.** A separate pipeline — Wazuh → a small
+  Python API → SQLite → a PowerShell polling agent on the Windows endpoint →
+  BurntToast — raises a native Windows toast for any alert at severity ≥ 10,
+  without Wazuh ever talking to Windows directly.
 
-Design, the state-management/cooldown logic, and its one honest limitation
-(it depends on the lab's own internet connectivity to reach the SMTP relay)
+<p align="center">
+  <img src="screenshots/19-email-alert-ssh-bruteforce.png" alt="SSH brute-force email alert" width="420">
+  <img src="screenshots/20-email-alert-dos-flood.png" alt="DoS/flood email alert" width="420">
+</p>
+
+Full architecture for both pipelines, the components involved, and one
+honest shared limitation (both depend on the lab's own network staying up)
 are written up in [`docs/notifications.md`](docs/notifications.md).
 
 ---
@@ -275,7 +284,7 @@ opensoc-lab/
 │   ├── incident-ssh-bruteforce.md
 │   └── incident-dos-flood.md
 ├── screenshots/
-│   └── (18 numbered screenshots referenced throughout docs/ and reports/)
+│   └── (20 numbered screenshots referenced throughout docs/ and reports/)
 └── .gitignore
 ```
 
